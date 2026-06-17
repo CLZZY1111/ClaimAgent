@@ -6,7 +6,7 @@
 一个把「混乱的住院凭证」自动转化为「结构化理赔判定」的 AI Agent。
 输入合成的住院记录与账单,Agent 解析 → 查保单条款 → 核验 → 输出**自动赔付 / 转人工 / 拒赔**,并写入模拟资金账本。
 
-后端:FastAPI + LangGraph + Pydantic。架构脱胎于一个已跑通的 RAG + Plan-Execute Agent 系统。
+后端:FastAPI + Pydantic + FAISS。理赔决策按 Plan-Execute 风格用纯 Python 编排,脱胎于一个已跑通的 RAG + Agent 系统。
 
 ---
 
@@ -82,7 +82,7 @@
                               │
                     ┌─────────▼─────────┐
    FastAPI 接口 ──▶ │   理赔 Agent       │
-   /claims         │  (LangGraph)       │
+   /claims         │  (纯 Python 编排)   │
                    │                     │
                    │  1. 解析凭证        │──▶ 结构化字段(Pydantic 校验)
                    │  2. 查条款 (RAG)    │──▶ 覆盖判断
@@ -99,20 +99,24 @@
      └─────────────────┘
 ```
 
-### 4.1 接口层 (FastAPI)
-- `POST /policies` 创建保单(模拟投保,写入账本)
-- `POST /claims` 提交理赔申请(上传凭证)→ 返回判定结果(流式展示进度)
+### 4.1 接口层 (FastAPI, REST)
+- `POST /claims` 提交理赔(JSON 自由文本)→ 返回结构化三态决策
+- `GET /policies` 列出保单与条款
 - `GET /ledger` 查询资金池余额与赔付流水
 - `GET /health` 健康检查
 
-### 4.2 Agent 层 (LangGraph, Plan-Execute 改造)
-复用已验证的 Plan-Execute-Replan 模式,把「故障诊断」换成「理赔审核」:
-| 节点 | 职责 |
+> 保单与保费在服务启动时从 `data/policies.json` 载入并注资,故 v1 不提供 POST 创建保单接口。
+
+### 4.2 Agent 层(纯 Python 编排,Plan-Execute 风格)
+理赔决策按 Plan-Execute 风格拆成四个阶段,但**有意用纯 Python 顺序编排,而非 LangGraph**:
+| 阶段 | 职责 |
 |---|---|
-| Parser | 凭证 → 结构化字段,输出走 Pydantic schema |
-| Retriever (RAG) | 检索相关保单条款,判断覆盖 |
-| Verifier | 一致性/反欺诈检查(日期矛盾、超额、重复) |
-| Adjudicator | 汇总 → 三态决策 + 金额 + 理由 + 置信度 |
+| Parser (LLM) | 凭证 → 结构化字段,输出走 Pydantic schema |
+| Retriever (FAISS) | 检索相关保单条款 |
+| Adjudicator (LLM) | 判断诊断/情形是否落在条款覆盖范围 |
+| Verifier + Decide (确定性) | 一致性/反欺诈核验 + 参数化算钱 + 三态路由 |
+
+> **为什么不用 LangGraph**:本流程是固定的线性管道(解析→检索→核验→判定),没有动态分支、循环或多智能体协作的需求。引入图编排只会增加依赖与认知成本,还让单元测试和评估更难写。纯函数式阶段更易测、易复算——这正是评估脚手架能逐阶段覆盖的前提。等真出现「动态重规划」需求时再上图编排不迟。这是一次**反过度工程**的取舍。
 
 ### 4.3 摄入与知识层 (RAG)
 - **保单摄入**:条款来源支持两种——结构化 JSON(开发态、确定性)与 **PDF 保单(PyMuPDF 解析)**(贴近真实输入:真实保单几乎都是 PDF)
@@ -120,9 +124,9 @@
 - **为什么用 FAISS 而非 Milvus**:作品集项目第一优先级是「别人 clone 下来就能跑」。FAISS 纯本地、`pip install` 即用、无需 Docker/独立服务,部署门槛最低;条款规模小(每单约 6 条),也用不上分布式向量库。Milvus 的价值在大规模/高并发,这里是过度工程。→ 取舍:牺牲可扩展性换取零部署摩擦
 
 ### 4.4 结算层(模拟账本)
-- SQLite 表:`policies` / `ledger_entries` / `claims`
+- SQLite 两张表:`pool`(资金池余额)/ `entries`(保费与赔付流水)
 - **幂等**:同一 `claim_id` 重复提交不重复赔付(防重放)
-- 赔付即写一条 `ledger_entry`,池子余额实时可查
+- 仅 `auto_approve` 从池中实扣;每笔结果都落一条 `entries`,余额实时可查
 
 ---
 
@@ -133,12 +137,15 @@ Agent 的输出**强制**走以下结构;非法输出触发重试。这是「不
 ```python
 class ClaimDecision(BaseModel):
     claim_id: str
+    policy_id: str
     verdict: Literal["auto_approve", "escalate", "reject"]
-    payout_amount: Decimal          # 拒赔/转人工为 0
+    payout_amount: float            # 拒赔/转人工为 0;金额由确定性代码计算
+    currency: str = "USDC"
     confidence: float               # 0.0–1.0
     reasons: list[str]              # 人类可读的判定依据
-    extracted: ExtractedFields      # 解析出的结构化事实(可追溯)
     fraud_signals: list[str]        # 命中的异常信号
+    extracted: ExtractedFields      # 解析出的结构化事实(可追溯)
+    matched_clauses: list[str]      # 命中的条款编号
 ```
 
 - `confidence < 阈值` → 强制路由到 `escalate`,不允许低置信自动赔
@@ -148,13 +155,13 @@ class ClaimDecision(BaseModel):
 
 ## 6. 合成数据设计
 
-没有真实数据是常态(隐私监管);**如何设计合成数据本身是工程信号**。用 LLM 批量生成三类样本,每条带「标准答案」标签:
+没有真实数据是常态(隐私监管);**如何设计合成数据本身是工程信号**。当前评估集为**手工标注的种子集**(15 条,见 `data/claims_eval.json`),覆盖三类、每条带「标准答案」;LLM 批量生成是后续扩量到 ~50 的路径(详见 §7)。
 
 | 类别 | 特征 | 期望判定 |
 |---|---|---|
-| 正常可赔 | 住院天数明确、诊断在覆盖范围 | `auto_approve` |
-| 边界模糊 | 跨院转院、天数表述不清、条款边缘 | `escalate` |
-| 异常/欺诈 | 入院晚于出院、金额超限、重复提交 | `reject` |
+| 正常可赔 | 住院天数明确、诊断在覆盖范围(含超封顶天数) | `auto_approve` |
+| 边界模糊 | 信息缺失、诊断不确定、天数与日期不符、金额异常 | `escalate` |
+| 拒赔 | 等待期内、除外责任(按诊断或按病因)、日期矛盾 | `reject` |
 
 > 故意覆盖三类,是为了**压测 Agent 的判断边界**,而非只喂「好走」的样本。
 
@@ -164,15 +171,12 @@ class ClaimDecision(BaseModel):
 
 绝大多数作品集止步于「能跑」,无法回答「跑得有多好」。本项目构建标注评估集并量化:
 
-- **评估集**:~50 条合成理赔,人工标注 ground-truth verdict
-- **指标**:
-  - 整体判定准确率 (accuracy)
-  - 各类别 precision / recall —— 尤其关注 **漏判率**(欺诈被误判为可赔)
-  - **转人工召回**(模糊样本是否被正确兜住,而非硬判)
-- **执行**:pytest 跑评估集,输出指标报告
-- **目标基线**:准确率 ≥ 90%,欺诈漏判率 ≤ 10%
+- **评估集**:当前 15 条手工标注理赔(`data/claims_eval.json`),覆盖正常/拒赔/转人工
+- **指标**:整体准确率、各类别 precision / recall、**应拒赔召回率**(欺诈/除外是否被漏放)、自动赔付金额准确率
+- **执行**:`python eval/run_eval.py` 跑全集,打印明细 + 指标
+- **当前结果**:15/15 全对,金额 100% 准确
 
-> 简历句式:「构建 50 例标注评估集,理赔判定准确率 92%,欺诈漏判率 6%,模糊样本转人工召回 88%」。
+> ⚠️ **诚实说明**:15 条手造样本上的 100% **不能代表泛化能力**,样本偏少、偏易。下一步是把评估集扩到 ~50,加入更刁钻的对抗样本(模糊诊断、跨保单、隐蔽欺诈),让指标真正有说服力——届时 90%/50 条比现在 100%/15 条更可信。这一「不拿软指标自夸」的判断本身也是工程素养。
 
 ---
 
@@ -213,9 +217,9 @@ class ClaimDecision(BaseModel):
 
 ## 10. 面试谈资 / 简历 bullet 速查
 
-- 「设计并实现参数化医疗理赔 Agent,后端 FastAPI + LangGraph,三态判定 + 置信度路由」
+- 「设计并实现参数化医疗理赔 Agent,后端 FastAPI + Pydantic,三态判定 + 置信度路由」
 - 「识别出『纯参数化无需 LLM』的张力,将 Agent 职责收敛到解析与语义匹配层」
-- 「构建 50 例标注评估集,判定准确率 92%,欺诈漏判率 6%」
+- 「构建标注评估集与指标脚手架(准确率/各类 P-R/应拒赔召回),量化 Agent 判定质量」
 - 「Pydantic 强约束 LLM 输出 + 低置信转人工,落地不盲信模型的工程实践」
 - 「设计正常/边界/欺诈三类合成数据,压测判定边界」
 
@@ -225,12 +229,12 @@ class ClaimDecision(BaseModel):
 
 | 层 | 选型 |
 |---|---|
-| 接口 | FastAPI + SSE 流式 |
-| Agent 编排 | LangGraph (Plan-Execute-Replan) |
+| 接口 | FastAPI (REST) |
+| Agent 编排 | 纯 Python 顺序编排(Plan-Execute 风格;故意不用 LangGraph) |
 | LLM / Embedding | DashScope(默认)· 可换 Groq / OpenAI 等兼容端点 |
 | 数据契约 | Pydantic(强约束 + 校验重试) |
 | 摄入 | PyMuPDF 解析 PDF 保单 · 或结构化 JSON |
 | 检索 | FAISS + 向量检索(按保单建索引) |
 | 账本 | SQLite(幂等) |
-| 评估 | pytest + 标注评估集 |
-| 可观测 | 结构化日志 (Loguru) |
+| 评估 | 标注评估集 + 指标脚本 (`eval/run_eval.py`) |
+| 可观测 | 结构化日志(计划中) |

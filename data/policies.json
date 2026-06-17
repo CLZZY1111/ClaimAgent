@@ -1,0 +1,20 @@
+[
+  {
+    "policy_id": "P001",
+    "holder": "张三",
+    "start_date": "2025-01-01",
+    "per_diem": 100,
+    "max_days": 30,
+    "waiting_period_days": 30,
+    "currency": "USDC",
+    "status": "active",
+    "clauses": [
+      {"clause_id": "C1", "kind": "coverage", "text": "被保险人因疾病或意外伤害住院治疗的，可按住院天数申请住院津贴。"},
+      {"clause_id": "C2", "kind": "coverage", "text": "覆盖常见内科疾病（如肺炎、急性肠胃炎、阑尾炎等）以及意外伤害（如骨折）导致的住院。"},
+      {"clause_id": "C3", "kind": "exclusion", "text": "既往症、整形美容手术、产科分娩相关住院不予赔付。"},
+      {"clause_id": "C4", "kind": "waiting", "text": "保单生效后 30 天为等待期，等待期内首次出险不予赔付。"},
+      {"clause_id": "C5", "kind": "limit", "text": "单次住院最多赔付 30 天，每日津贴 100 USDC。"},
+      {"clause_id": "C6", "kind": "exclusion", "text": "因酗酒、自伤、斗殴或违法行为导致的住院不予赔付。"}
+    ]
+  }
+]

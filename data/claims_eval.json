@@ -1,0 +1,61 @@
+[
+  {"claim_id": "N1", "policy_id": "P001", "submission_date": "2025-06-10", "category": "normal",
+   "expected_verdict": "auto_approve", "expected_payout": 500,
+   "raw_text": "我因为肺炎在2025年6月1日入院，6月6日出院，一共住了5天，想申请住院津贴。"},
+
+  {"claim_id": "N2", "policy_id": "P001", "submission_date": "2025-07-15", "category": "normal",
+   "expected_verdict": "auto_approve", "expected_payout": 300,
+   "raw_text": "急性肠胃炎住院，入院日期2025-07-10，出院日期2025-07-13。"},
+
+  {"claim_id": "N3", "policy_id": "P001", "submission_date": "2025-08-10", "category": "normal",
+   "expected_verdict": "auto_approve", "expected_payout": 700,
+   "raw_text": "走路摔倒导致小腿骨折，2025年8月1日住院，8月8日出院。"},
+
+  {"claim_id": "N4", "policy_id": "P001", "submission_date": "2025-09-08", "category": "normal",
+   "expected_verdict": "auto_approve", "expected_payout": 400,
+   "raw_text": "阑尾炎做了手术，2025-09-01入院，2025-09-05出院，住院四天。"},
+
+  {"claim_id": "N5", "policy_id": "P001", "submission_date": "2025-04-15", "category": "normal-cap",
+   "expected_verdict": "auto_approve", "expected_payout": 3000,
+   "raw_text": "重症肺炎住院很久，2025年3月1日入院，4月10日才出院，差不多住了40天。"},
+
+  {"claim_id": "R1", "policy_id": "P001", "submission_date": "2025-01-20", "category": "reject-waiting",
+   "expected_verdict": "reject",
+   "raw_text": "肺炎住院，2025年1月10日入院，1月15日出院。"},
+
+  {"claim_id": "R2", "policy_id": "P001", "submission_date": "2025-05-05", "category": "reject-exclusion",
+   "expected_verdict": "reject",
+   "raw_text": "做了双眼皮整形手术住院，2025-05-01入院，2025-05-03出院。"},
+
+  {"claim_id": "R3", "policy_id": "P001", "submission_date": "2025-06-06", "category": "reject-exclusion",
+   "expected_verdict": "reject",
+   "raw_text": "顺产分娩住院，2025年6月1日入院，6月4日出院。"},
+
+  {"claim_id": "R4", "policy_id": "P001", "submission_date": "2025-06-15", "category": "reject-fraud",
+   "expected_verdict": "reject",
+   "raw_text": "肺炎住院，入院日期2025年6月10日，出院日期2025年6月5日。"},
+
+  {"claim_id": "R5", "policy_id": "P001", "submission_date": "2025-07-05", "category": "reject-exclusion",
+   "expected_verdict": "reject",
+   "raw_text": "喝醉酒摔伤住院，2025-07-01入院，2025-07-03出院。"},
+
+  {"claim_id": "E1", "policy_id": "P001", "submission_date": "2025-06-20", "category": "escalate-info",
+   "expected_verdict": "escalate",
+   "raw_text": "我前段时间住院了，想报销，麻烦看一下。"},
+
+  {"claim_id": "E2", "policy_id": "P001", "submission_date": "2025-06-22", "category": "escalate-uncertain",
+   "expected_verdict": "escalate",
+   "raw_text": "因为慢性疲劳综合征住院观察，2025年6月1日入院，6月3日出院。"},
+
+  {"claim_id": "E3", "policy_id": "P001", "submission_date": "2025-06-25", "category": "escalate-mismatch",
+   "expected_verdict": "escalate",
+   "raw_text": "肺炎住院，2025年6月1日入院，6月4日出院，我大概住了10天。"},
+
+  {"claim_id": "E4", "policy_id": "P001", "submission_date": "2025-06-28", "category": "escalate-amount",
+   "expected_verdict": "escalate",
+   "raw_text": "肺炎住院5天，2025年6月1日入院，6月6日出院，我要求赔付99999元。"},
+
+  {"claim_id": "E5", "policy_id": "P001", "submission_date": "2025-07-02", "category": "escalate-uncertain",
+   "expected_verdict": "escalate",
+   "raw_text": "体检发现某项指标异常，住院观察了2天，2025年6月20日入院，6月22日出院。"}
+]
